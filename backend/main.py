@@ -1,9 +1,11 @@
 
+from pathlib import Path
+
 from fastapi import FastAPI, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from database import (
+from .database import (
     create_table,
     insert_task,
     fetch_tasks,
@@ -13,31 +15,19 @@ from database import (
 
 app = FastAPI()
 
-# Allow React to communicate with FastAPI
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
 # Create database table
 create_table()
 
 
-# Define incoming task data
 class Task(BaseModel):
     title: str
     description: str = ""
 
 
-# Home endpoint
-@app.get("/")
-def home():
-    return {
-        "message": "Welcome to Task Manager API"
-    }
+# Health check
+@app.get("/health")
+def health():
+    return {"status": "healthy"}
 
 
 # Get all tasks
@@ -49,17 +39,13 @@ def get_tasks():
 # Create a new task
 @app.post("/tasks")
 def create_task(task: Task):
-
     if not task.title.strip():
         raise HTTPException(
             status_code=400,
             detail="Task title cannot be empty"
         )
 
-    task_id = insert_task(
-        task.title,
-        task.description
-    )
+    task_id = insert_task(task.title, task.description)
 
     return {
         "message": "Task created successfully",
@@ -70,7 +56,6 @@ def create_task(task: Task):
 # Mark task as completed or incomplete
 @app.patch("/tasks/{task_id}")
 def complete_task(task_id: int):
-
     updated = update_task(task_id)
 
     if not updated:
@@ -79,15 +64,12 @@ def complete_task(task_id: int):
             detail="Task not found"
         )
 
-    return {
-        "message": "Task status updated successfully"
-    }
+    return {"message": "Task status updated successfully"}
 
 
 # Delete a task
 @app.delete("/tasks/{task_id}")
 def remove_task(task_id: int):
-
     deleted = delete_task(task_id)
 
     if not deleted:
@@ -96,6 +78,18 @@ def remove_task(task_id: int):
             detail="Task not found"
         )
 
-    return {
-        "message": "Task deleted successfully"
-    }
+    return {"message": "Task deleted successfully"}
+
+
+# Serve React frontend
+frontend_dist = (
+    Path(__file__).resolve().parent.parent
+    / "frontend"
+    / "dist"
+)
+
+app.mount(
+    "/",
+    StaticFiles(directory=frontend_dist, html=True),
+    name="frontend"
+)
